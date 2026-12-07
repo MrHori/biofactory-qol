@@ -29,6 +29,7 @@
     <Reference Include="Biofactory.Rendering"><HintPath>$(GameDir)\Biofactory.Rendering.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="Biofactory.Presentation"><HintPath>$(GameDir)\Biofactory.Presentation.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Unity.InputSystem"><HintPath>$(GameDir)\Unity.InputSystem.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
 </Project>
 

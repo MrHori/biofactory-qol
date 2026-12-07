@@ -67,6 +67,8 @@ namespace TerraformToolTiers
             PatchCamera();
             UiTools.Tick();
             QoLSettings.Tick();
+            ClipboardKeeper.Tick();
+            CodexTheme.Tick();
 
             if (!_injected)
             {
@@ -512,6 +514,7 @@ namespace TerraformToolTiers
                     var barPanel = r.Q("controls-bar-panel");
                     if (barPanel != null && barPanel.style.display.value != DisplayStyle.None)
                         barPanel.style.display = DisplayStyle.None;
+
 
                     var selTools = r.Q("selection-tools");
                     if (selTools != null && selTools.style.display.value != DisplayStyle.None)

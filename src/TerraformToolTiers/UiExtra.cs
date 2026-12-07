@@ -1,28 +1,37 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace TerraformToolTiers
 {
     /// <summary>
-    /// Extras that live in the game's settings UI: cursor size and "use default cursor" toggle.
-    /// All user-visible strings are ASCII escapes so the file encoding can never break them.
+    /// Cursor settings inside the game's Settings -> General tab:
+    /// size slider + numeric input, "use default cursor" toggle and "pick image" button.
+    /// All user-visible strings are ASCII escapes so file encoding can never break them.
     /// </summary>
     public static class QoLSettings
     {
         public const string CursorSizeKey = "qol.cursorSize";
         public const string CursorDefaultKey = "qol.cursorDefault";
+        public const string CursorCustomKey = "qol.cursorCustom";
+
+        public const float MinSize = 0.25f;
+        public const float MaxSize = 4f;
 
         private static Texture2D _master;
         private static Texture2D _original;
-        private static Texture2D _current;
+        private static Texture2D _custom;
+        private static DateTime _customStamp;
         private static bool _initTried;
         private static float _appliedSize = -1f;
         private static int _appliedDefault = -1;
+        private static int _appliedCustom = -1;
         private static FieldInfo _bodyField;
         private static FieldInfo _tabField;
+        private static string _customPath;
 
         private static bool IsRu
         {
@@ -38,8 +47,21 @@ namespace TerraformToolTiers
             }
         }
 
+        private static string CustomPath
+        {
+            get
+            {
+                if (_customPath == null)
+                    _customPath = System.IO.Path.Combine(Application.persistentDataPath, "cursor_custom.png");
+                return _customPath;
+            }
+        }
+
+        private static float _forceCursorUntil = 180f;
+
         public static void Tick()
         {
+            if (Time.unscaledTime < _forceCursorUntil) _appliedSize = -1f;
             EnsureInit();
             ApplyCursor();
             EnsureSettingsRows();
@@ -58,11 +80,8 @@ namespace TerraformToolTiers
 
                 var path = System.IO.Path.Combine(Application.persistentDataPath, "cursor.png");
                 if (!System.IO.File.Exists(path)) { _initTried = true; return; }
-                var bytes = System.IO.File.ReadAllBytes(path);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                if (!tex.LoadImage(bytes)) { _initTried = true; return; }
-                tex.filterMode = FilterMode.Bilinear;
-                tex.wrapMode = TextureWrapMode.Clamp;
+                var tex = LoadTexture(System.IO.File.ReadAllBytes(path));
+                if (tex == null) { _initTried = true; return; }
                 _master = tex;
                 _initTried = true;
             }
@@ -73,10 +92,38 @@ namespace TerraformToolTiers
             }
         }
 
-        private static Texture2D Scale(Texture2D src, float scale)
+        private static Texture2D LoadTexture(byte[] bytes)
         {
-            int w = Mathf.Max(8, Mathf.RoundToInt(src.width * scale));
-            int h = Mathf.Max(8, Mathf.RoundToInt(src.height * scale));
+            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!tex.LoadImage(bytes)) return null;
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            return tex;
+        }
+
+        private static Texture2D CustomTexture()
+        {
+            try
+            {
+                if (!System.IO.File.Exists(CustomPath)) return null;
+                var stamp = System.IO.File.GetLastWriteTimeUtc(CustomPath);
+                if (_custom != null && stamp == _customStamp) return _custom;
+                var tex = LoadTexture(System.IO.File.ReadAllBytes(CustomPath));
+                if (tex == null) return null;
+                _custom = tex;
+                _customStamp = stamp;
+                return _custom;
+            }
+            catch { return null; }
+        }
+
+        private static Texture2D Resize(Texture2D src, int targetHeight, float maxScale)
+        {
+            int h = Mathf.Max(4, targetHeight);
+            int w = Mathf.Max(4, Mathf.RoundToInt(src.width * (float)h / src.height));
+            if (w > 4096) { w = 4096; h = Mathf.Max(4, Mathf.RoundToInt(src.height * (float)w / src.width)); }
+            if (w == src.width && h == src.height) return src;
+
             var dst = new Texture2D(w, h, TextureFormat.RGBA32, false);
             var srcPx = src.GetPixels32();
             var dstPx = new Color32[w * h];
@@ -116,12 +163,14 @@ namespace TerraformToolTiers
             try
             {
                 if (_original == null || _master == null) return;
-                float size = Mathf.Clamp(SettingsValues.GetFloat(CursorSizeKey, 1f), 0.5f, 2f);
+                float size = Mathf.Clamp(SettingsValues.GetFloat(CursorSizeKey, 1f), MinSize, MaxSize);
                 int useDefault = SettingsValues.GetInt(CursorDefaultKey, 0);
+                int useCustom = SettingsValues.GetInt(CursorCustomKey, 0);
 
-                if (Mathf.Approximately(size, _appliedSize) && useDefault == _appliedDefault) return;
+                if (Mathf.Approximately(size, _appliedSize) && useDefault == _appliedDefault && useCustom == _appliedCustom) return;
                 _appliedSize = size;
                 _appliedDefault = useDefault;
+                _appliedCustom = useCustom;
 
                 var cfg = Resources.Load<SoftwareCursorConfig>("SoftwareCursorConfig");
                 if (cfg == null) return;
@@ -131,18 +180,22 @@ namespace TerraformToolTiers
                 if (useDefault == 1)
                 {
                     field.SetValue(cfg, _original);
-                    _current = _original;
+                    Bootstrap.FileLog("cursor: default (vanilla)");
+                    return;
                 }
-                else
-                {
-                    if (Mathf.Approximately(size, 1f)) _current = _master;
-                    else _current = Scale(_master, size);
-                    field.SetValue(cfg, _current);
-                }
-                Bootstrap.FileLog("cursor: applied size=" + size + " default=" + useDefault);
+
+                Texture2D source = useCustom == 1 ? CustomTexture() : null;
+                if (source == null) source = _master;
+
+                int targetHeight = Mathf.RoundToInt(32f * size);
+                var tex = Resize(source, targetHeight, size);
+                field.SetValue(cfg, tex);
+                Bootstrap.FileLog("cursor: applied size=" + size + " custom=" + (source != _master) + " tex=" + tex.width + "x" + tex.height);
             }
             catch (Exception e) { Bootstrap.FileLog("cursor apply error: " + e.Message); }
         }
+
+        // ---------------- settings rows ----------------
 
         private static void EnsureSettingsRows()
         {
@@ -159,27 +212,214 @@ namespace TerraformToolTiers
 
                     var body = _bodyField.GetValue(c) as ScrollView;
                     if (body == null) continue;
-                    int tab = (int)_tabField.GetValue(c);
-                    if (tab != 0) continue;
+                    if ((int)_tabField.GetValue(c) != 0) continue;
 
                     var container = body.contentContainer;
                     if (container == null) continue;
                     if (container.Q("qol-cursor-size") != null) continue;
 
-                    string sizeLabel = IsRu ? "\u0420\u0430\u0437\u043c\u0435\u0440 \u043a\u0443\u0440\u0441\u043e\u0440\u0430" : "Cursor size";
-                    string defaultLabel = IsRu ? "\u0421\u0442\u0430\u043d\u0434\u0430\u0440\u0442\u043d\u044b\u0439 \u043a\u0443\u0440\u0441\u043e\u0440" : "Default cursor";
-                    string[] states = IsRu ? new[] { "\u041d\u0435\u0442", "\u0414\u0430" } : new[] { "Off", "On" };
-
-                    var sizeRow = SettingsRowBuilder.CreateSlider(CursorSizeKey, sizeLabel, 0.5f, 2f, 1f, "x", null, true, false, 0.05f);
-                    sizeRow.name = "qol-cursor-size";
-                    var defaultRow = SettingsRowBuilder.CreateToggle(CursorDefaultKey, defaultLabel, states, 0);
-                    defaultRow.name = "qol-cursor-default";
-                    container.Add(sizeRow);
-                    container.Add(defaultRow);
+                    container.Add(BuildCursorSizeRow());
+                    container.Add(BuildCursorPickRow());
+                    container.Add(SettingsRowBuilder.CreateToggle(
+                        CursorDefaultKey,
+                        IsRu ? "\u0421\u0442\u0430\u043d\u0434\u0430\u0440\u0442\u043d\u044b\u0439 \u043a\u0443\u0440\u0441\u043e\u0440" : "Default cursor",
+                        IsRu ? new[] { "\u041d\u0435\u0442", "\u0414\u0430" } : new[] { "Off", "On" },
+                        0));
+                    container.Add(SettingsRowBuilder.CreateToggle(
+                        CodexTheme.ThemeKey,
+                        IsRu ? "\u0422\u0435\u043c\u0430 \u043a\u043e\u0434\u0435\u043a\u0441\u0430" : "Codex theme",
+                        IsRu ? new[] { "\u0410\u0432\u0442\u043e", "\u0422\u0451\u043c\u043d\u0430\u044f", "\u0421\u0432\u0435\u0442\u043b\u0430\u044f" } : new[] { "Auto", "Dark", "Light" },
+                        0));
+                    container.Add(SettingsRowBuilder.CreateToggle(
+                        CodexHidden.Key,
+                        IsRu ? "\u0421\u043a\u0440\u044b\u0442\u044b\u0435 \u0440\u0435\u0446\u0435\u043f\u0442\u044b \u0432 \u043a\u043e\u0434\u0435\u043a\u0441\u0435" : "Hidden codex recipes",
+                        IsRu ? new[] { "\u041d\u0435\u0442", "\u0414\u0430" } : new[] { "Off", "On" },
+                        0));
                     Bootstrap.FileLog("settings: cursor rows added (" + (IsRu ? "ru" : "en") + ")");
                 }
             }
             catch (Exception e) { Bootstrap.FileLog("settings rows error: " + e.Message); }
+        }
+
+        private static VisualElement BuildCursorSizeRow()
+        {
+            string label = IsRu ? "\u0420\u0430\u0437\u043c\u0435\u0440 \u043a\u0443\u0440\u0441\u043e\u0440\u0430" : "Cursor size";
+
+            var row = SettingsRowBuilder.CreateSlider(CursorSizeKey, label, MinSize, MaxSize, 1f, "x", null, true, false, 0.05f);
+            row.name = "qol-cursor-size";
+
+            var slider = row.Q<Slider>();
+            if (slider == null) return row;
+
+            var caption = row.Q<Label>();
+            if (caption != null)
+            {
+                caption.style.minWidth = 190;
+                caption.style.flexGrow = 0;
+                caption.style.whiteSpace = WhiteSpace.Normal;
+            }
+            slider.style.minWidth = 110;
+            foreach (var readout in row.Query<Label>(className: "settings-slider-value").ToList())
+                if (readout != null) readout.style.display = DisplayStyle.None;
+
+            var input = new TextField { value = FormatSize(slider.value) };
+            input.name = "qol-cursor-size-input";
+            input.style.width = 70;
+            input.style.marginLeft = 6;
+            input.style.unityTextAlign = TextAnchor.MiddleCenter;
+
+            Action<float> apply = v =>
+            {
+                float clamped = Mathf.Clamp(Mathf.Round(v * 100f) / 100f, MinSize, MaxSize);
+                SettingsValues.SetFloat(CursorSizeKey, clamped);
+                slider.SetValueWithoutNotify(clamped);
+                input.SetValueWithoutNotify(FormatSize(clamped));
+                ApplyCursor();
+            };
+
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                input.SetValueWithoutNotify(FormatSize(evt.newValue));
+                ApplyCursor();
+            });
+
+            Action commit = () =>
+            {
+                float v;
+                var text = (input.value ?? string.Empty).Replace(',', '.').Replace("x", "").Replace("\u00d7", "").Trim();
+                if (float.TryParse(text, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out v))
+                    apply(v);
+                else
+                    input.SetValueWithoutNotify(FormatSize(SettingsValues.GetFloat(CursorSizeKey, 1f)));
+            };
+
+            input.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+                {
+                    commit();
+                    e.StopPropagation();
+                }
+            });
+            input.RegisterCallback<FocusOutEvent>(_ => commit());
+
+            var group = slider.parent;
+            if (group != null) group.Add(input);
+            else row.Add(input);
+            return row;
+        }
+
+        private static string FormatSize(float v)
+        {
+            return v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        private static VisualElement BuildCursorPickRow()
+        {
+            string label = IsRu ? "\u041a\u0443\u0440\u0441\u043e\u0440 \u0438\u0437 \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0438" : "Cursor from image";
+
+            // reuse the vanilla row so the caption lines up with the other settings
+            var row = SettingsRowBuilder.CreateToggle("qol.cursorPick", label, new[] { "-" }, 0);
+            row.name = "qol-cursor-pick";
+
+            var placeholder = row.Q<Button>();
+            if (placeholder != null) placeholder.style.display = DisplayStyle.None;
+
+            var pick = new Button(() => PickImage()) { text = IsRu ? "\u0412\u044b\u0431\u0440\u0430\u0442\u044c..." : "Choose..." };
+            pick.style.minWidth = 110;
+            pick.style.height = 26;
+            row.Add(pick);
+
+            var reset = new Button(() =>
+            {
+                SettingsValues.SetInt(CursorCustomKey, 0);
+                ApplyCursor();
+            })
+            { text = IsRu ? "\u0421\u0431\u0440\u043e\u0441" : "Reset" };
+            reset.style.minWidth = 70;
+            reset.style.height = 26;
+            reset.style.marginLeft = 6;
+            row.Add(reset);
+
+            return row;
+        }
+
+        private static void PickImage()
+        {
+            try
+            {
+                string path = OpenImageDialog();
+                if (string.IsNullOrEmpty(path)) return;
+                var bytes = System.IO.File.ReadAllBytes(path);
+                var check = LoadTexture(bytes);
+                if (check == null)
+                {
+                    Bootstrap.FileLog("cursor image: cannot decode " + path);
+                    return;
+                }
+                System.IO.File.WriteAllBytes(CustomPath, bytes);
+                _custom = null;
+                SettingsValues.SetInt(CursorCustomKey, 1);
+                SettingsValues.SetInt(CursorDefaultKey, 0);
+                ApplyCursor();
+                Bootstrap.FileLog("cursor image: " + path + " (" + check.width + "x" + check.height + ")");
+            }
+            catch (Exception e) { Bootstrap.FileLog("cursor image error: " + e.Message); }
+        }
+
+        // ---------------- native open-file dialog ----------------
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct OpenFileName
+        {
+            public int lStructSize;
+            public IntPtr hwndOwner;
+            public IntPtr hInstance;
+            public string lpstrFilter;
+            public string lpstrCustomFilter;
+            public int nMaxCustFilter;
+            public int nFilterIndex;
+            public string lpstrFile;
+            public int nMaxFile;
+            public string lpstrFileTitle;
+            public int nMaxFileTitle;
+            public string lpstrInitialDir;
+            public string lpstrTitle;
+            public int Flags;
+            public short nFileOffset;
+            public short nFileExtension;
+            public string lpstrDefExt;
+            public IntPtr lCustData;
+            public IntPtr lpfnHook;
+            public IntPtr lpTemplateName;
+            public IntPtr pvReserved;
+            public int dwReserved;
+            public int FlagsEx;
+        }
+
+        [DllImport("comdlg32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool GetOpenFileName(ref OpenFileName ofn);
+
+        private const int OFN_FILEMUSTEXIST = 0x00001000;
+        private const int OFN_PATHMUSTEXIST = 0x00000800;
+        private const int OFN_NOCHANGEDIR = 0x00000008;
+        private const int OFN_EXPLORER = 0x00080000;
+
+        private static string OpenImageDialog()
+        {
+            var ofn = new OpenFileName();
+            ofn.lStructSize = Marshal.SizeOf(typeof(OpenFileName));
+            ofn.lpstrFilter = "Images\0*.png;*.jpg;*.jpeg;*.bmp\0All files\0*.*\0\0";
+            ofn.lpstrFile = new string('\0', 1024);
+            ofn.nMaxFile = ofn.lpstrFile.Length;
+            ofn.lpstrTitle = IsRu ? "\u0412\u044b\u0431\u0435\u0440\u0438 \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443 \u0434\u043b\u044f \u043a\u0443\u0440\u0441\u043e\u0440\u0430" : "Choose cursor image";
+            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+            ofn.nFilterIndex = 1;
+
+            if (!GetOpenFileName(ref ofn)) return null;
+            int end = ofn.lpstrFile.IndexOf('\0');
+            return end > 0 ? ofn.lpstrFile.Substring(0, end) : null;
         }
     }
 }

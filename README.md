@@ -13,8 +13,12 @@ are patched locally by the included tools (see [Install](#install)).
 | **Bigger selection** | copy/cut limit raised from 63×63 to 511×511 cells |
 | **Free camera** | zoom 0.5–500 (vanilla 5–15), no clamping to the map edges, normal WASD speed |
 | **Inventory buttons** | “Sort” (merges stacks, closes gaps) and “Clear” |
-| **Cursor settings** | cursor size slider (0.5×–2×) and “Default cursor” toggle in *Settings → General* |
-| **Custom cursor** | faceted purple cursor instead of the stock one |
+| **Cursor settings** | size slider **0.25×–4×** with numeric input, “Default cursor” toggle and **“Cursor from image”** (native Windows file dialog, auto-scaled, hotspot = top-left) |
+| **Custom cursor** | nebula-textured cursor, applied already in the main menu (patched `SoftwareCursorSpike.Create`) |
+| **Blueprint history** | “Blueprints” panel: last **5** copies + up to **3** favourites, rename with ✎, click to paste |
+| **Clipboard persistence** | copied structure is saved to `clipboard.bin` and survives restarts; **Ctrl+V** pastes it |
+| **Dark codex** | dark theme for the codex with Auto / Dark / Light switch |
+| **Hidden codex recipes** | toggle that makes locked recipes visible in the codex only (patched `CodexUnlockRules`) |
 | **Cleaner HUD** | control hints and key glyphs hidden, icons kept |
 
 All user-visible text follows the game language (English / Russian).
@@ -33,8 +37,9 @@ The installer:
 
 - finds the game via the Steam registry / `libraryfolders.vdf` / common paths;
 - backs up the originals as `*.vanilla.bak`;
-- patches `Biofactory.Data.dll` (mod loader), `Biofactory.Tools.dll` (selection limit)
-  and `Biofactory.World.dll` (hard rock);
+- patches `Biofactory.Data.dll` (mod loader), `Biofactory.Tools.dll` (selection limit + clipboard),
+  `Biofactory.World.dll` (hard rock), `Biofactory.UI.dll` (codex unlock rules) and
+  `Biofactory.Core.dll` (early mod load so the cursor is themed in the menu);
 - drops `TerraformToolTiers.dll` into `Biofactory_Data\Managed`;
 - drops `cursor.png` into `%USERPROFILE%\AppData\LocalLow\Bioreactor Studios\Biofactory`.
 
