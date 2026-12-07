@@ -1,0 +1,43 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>TerraformToolTiers</AssemblyName>
+    <RootNamespace>TerraformToolTiers</RootNamespace>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+    <NoWarn>CS0436;CS0618</NoWarn>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameDir)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameDir)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.ImageConversionModule"><HintPath>$(GameDir)\UnityEngine.ImageConversionModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Biofactory.Data"><HintPath>$(GameDir)\Biofactory.Data.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Entities"><HintPath>$(GameDir)\Unity.Entities.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Collections"><HintPath>$(GameDir)\Unity.Collections.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(GameDir)\Unity.Mathematics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Localization"><HintPath>$(GameDir)\Unity.Localization.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.LocalizationModule"><HintPath>$(GameDir)\UnityEngine.LocalizationModule.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="UnityEngine.UIElementsModule"><HintPath>$(GameDir)\UnityEngine.UIElementsModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Biofactory.Core"><HintPath>$(GameDir)\Biofactory.Core.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Biofactory.UI"><HintPath>$(GameDir)\Biofactory.UI.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Biofactory.UI.HUD"><HintPath>$(GameDir)\Biofactory.UI.HUD.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Biofactory.Simulation"><HintPath>$(GameDir)\Biofactory.Simulation.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Unity.Transforms"><HintPath>$(GameDir)\Unity.Transforms.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Biofactory.Tools"><HintPath>$(GameDir)\Biofactory.Tools.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Unity.Entities.Graphics"><HintPath>$(GameDir)\Unity.Entities.Graphics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Biofactory.Rendering"><HintPath>$(GameDir)\Biofactory.Rendering.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="Biofactory.Presentation"><HintPath>$(GameDir)\Biofactory.Presentation.dll</HintPath><Private>false</Private></Reference>
+      <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameDir)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
+
+
+
+
+
+
+
+
+
+
