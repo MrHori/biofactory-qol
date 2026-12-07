@@ -10,6 +10,7 @@ using UnityEngine.Localization;
 using UnityEngine.Localization.Settings;
 using UnityEngine.Localization.Tables;
 using UnityEngine.UIElements;
+using Biofactory.Environment;
 using Biofactory.Simulation;
 using Biofactory.Presentation;
 
@@ -47,7 +48,7 @@ namespace TerraformToolTiers
         private bool _blobDone;
         private float _nextUiRefresh;
 
-        private static void Log(string msg)
+        internal static void Log(string msg)
         {
             Bootstrap.FileLog(msg);
             try { Debug.Log("[TerraformTiers] " + msg); } catch { }
@@ -71,6 +72,7 @@ namespace TerraformToolTiers
             CodexTheme.Tick();
             ResourcePanel.Tick();
             BrushResize.Tick();
+            WorldSizeExtra.Tick();
 
             if (!_injected)
             {
@@ -80,6 +82,7 @@ namespace TerraformToolTiers
                     {
                         Inject(mgr);
                         _injected = true;
+                        DumpTerrain();
                     }
                 }
                 catch (Exception e) { Log("inject error: " + e); _injected = true; }
@@ -117,12 +120,17 @@ namespace TerraformToolTiers
                     if (!cmr.availableRecipes.Contains(BaseRecipe)) continue;
                     var ordered = ModRecipes
                         .Where(r => r != null && !cmr.availableRecipes.Contains(r))
-                        .OrderBy(r => r.output.Count > 0 && r.output[0].item != null ? r.output[0].item.brushSize : 0)
+                        .OrderBy(r => Anchors.ContainsKey(r) ? 1 : 0)
+                        .ThenBy(r => r.output.Count > 0 && r.output[0].item != null ? r.output[0].item.brushSize : 0)
                         .ToList();
                     int at = cmr.availableRecipes.IndexOf(BaseRecipe) + 1;
                     foreach (var r in ordered)
                     {
-                        cmr.availableRecipes.Insert(at++, r);
+                        Recipe anchor;
+                        if (Anchors.TryGetValue(r, out anchor) && anchor != null && cmr.availableRecipes.Contains(anchor))
+                            cmr.availableRecipes.Insert(cmr.availableRecipes.IndexOf(anchor) + 1, r);
+                        else
+                            cmr.availableRecipes.Insert(at++, r);
                         any = true;
                     }
                 }
@@ -151,6 +159,7 @@ namespace TerraformToolTiers
         }
 
         private static readonly List<Recipe> ModRecipes = new List<Recipe>();
+        private static readonly Dictionary<Recipe, Recipe> Anchors = new Dictionary<Recipe, Recipe>();
         private static Recipe BaseRecipe;
 
         private static void Inject(DataRegistryManager manager)
@@ -225,6 +234,12 @@ namespace TerraformToolTiers
                 Log("added item " + tier.size + "x" + tier.size + " id=" + newId);
             }
 
+            Cells.Inject(manager, Log, (recipe, anchor) =>
+            {
+                ModRecipes.Add(recipe);
+                if (anchor != null) Anchors[recipe] = anchor;
+            });
+
             RebuildManagedDictionaries(manager);
             Log("registry now " + reg.items.Count + " items");
         }
@@ -247,6 +262,49 @@ namespace TerraformToolTiers
             SetPrivate(manager, "recipesDict", recipesDict);
         }
 
+        /// <summary>
+        /// One-shot diagnostic: what terrain blocks exist and which of them are
+        /// reachable from the build menu (item + recipe).
+        /// </summary>
+        private static void DumpTerrain()
+        {
+            try
+            {
+                var mgr = Services.Get<DataRegistryManager>();
+                var reg = mgr != null ? mgr.dataRegistry : null;
+                if (reg == null) { Log("dump: no registry"); return; }
+                Log("dump: items=" + reg.items.Count + " recipes=" + reg.recipes.Count);
+
+                foreach (var it in reg.items)
+                {
+                    if (it == null || it.terrainBlock == null) continue;
+                    var r = it.craftingRecipe;
+                    string cost = "";
+                    if (r != null && r.input != null)
+                        cost = string.Join(", ", r.input.Where(x => x != null && x.item != null)
+                                                       .Select(x => x.item.name + " x" + x.amount));
+                    Log("dump: terrain item '" + it.name + "' id=" + it.GetID()
+                        + " cat=" + it.itemCategory + " brush=" + it.brushSize
+                        + " block='" + it.terrainBlock.name + "' bg=" + it.terrainBlock.IsBackground
+                        + " recipe=" + (r != null ? r.name : "-") + " in=[" + cost + "]");
+                }
+
+                foreach (var b in Resources.FindObjectsOfTypeAll<TerrainBlock>())
+                {
+                    if (b == null) continue;
+                    Log("dump: block '" + b.name + "' bg=" + b.IsBackground
+                        + " mine=" + b.CanBeMined + " indestr=" + b.IsIndestructible + " norefund=" + b.NoRefund);
+                }
+
+                var cat = Resources.Load<TerrainCatalog>("TerrainCatalog");
+                if (cat == null) { Log("dump: no TerrainCatalog"); return; }
+                if (cat.additionalBlocks == null) { Log("dump: catalog empty"); return; }
+                foreach (var b in cat.additionalBlocks)
+                    if (b != null) Log("dump: catalog block '" + b.name + "' bg=" + b.IsBackground);
+            }
+            catch (Exception e) { Log("dump error: " + e.Message); }
+        }
+
         private static void SetPrivate(object target, string field, object value)
         {
             var f = target.GetType().GetField(field, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
@@ -263,7 +321,7 @@ namespace TerraformToolTiers
             f.SetValue(target, value);
         }
 
-        private static void AddLocalizedEntry(TableReference tableRef, string key, string ru, string en)
+        internal static void AddLocalizedEntry(TableReference tableRef, string key, string ru, string en)
         {
             try
             {

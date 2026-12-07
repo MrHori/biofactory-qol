@@ -67,6 +67,9 @@ namespace TerraformToolTiers
 
             if (item == null) { _applied = null; HideHintIfDue(); return; }
 
+            // "Dirt Background 2" must write to the background layer (see Cells.ApplyRouting).
+            Cells.ApplyRouting(system, item);
+
             // Blocks and cells only (terrainBlock != null): dirt / flesh / bone blocks
             // and background cells. The dig brushes (terrainBlock == null) stay as they are.
             bool resizable = item.terrainBlock != null && item.brushSize >= MinSize && item.brushSize <= MaxSize;

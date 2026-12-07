@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
@@ -25,6 +25,7 @@
       <Reference Include="Biofactory.Simulation"><HintPath>$(GameDir)\Biofactory.Simulation.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="Unity.Transforms"><HintPath>$(GameDir)\Unity.Transforms.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="Biofactory.Tools"><HintPath>$(GameDir)\Biofactory.Tools.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Biofactory.World"><HintPath>$(GameDir)\Biofactory.World.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="Unity.Entities.Graphics"><HintPath>$(GameDir)\Unity.Entities.Graphics.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Biofactory.Rendering"><HintPath>$(GameDir)\Biofactory.Rendering.dll</HintPath><Private>false</Private></Reference>
       <Reference Include="Biofactory.Presentation"><HintPath>$(GameDir)\Biofactory.Presentation.dll</HintPath><Private>false</Private></Reference>
