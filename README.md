@@ -38,6 +38,23 @@ The installer:
 - drops `TerraformToolTiers.dll` into `Biofactory_Data\Managed`;
 - drops `cursor.png` into `%USERPROFILE%\AppData\LocalLow\Bioreactor Studios\Biofactory`.
 
+### Windows SmartScreen
+
+The installer is **not code-signed**, so Windows may show *"Windows protected your PC"*
+("Unknown publisher"). This is expected for a free fan-made tool — it does not mean the
+file is harmful. To run it:
+
+1. Click **More info** → **Run anyway**; or
+2. Remove the download mark first: right-click the `.exe` → **Properties** →
+   tick **Unblock** → **OK**. After that SmartScreen does not appear at all.
+
+Verify the download if you want (PowerShell):
+
+```powershell
+Get-FileHash .\BiofactoryQoL.exe -Algorithm SHA256
+# FF78CE687B1BD341B588F6AB6473A3D8DCC38B2AAB61089DBB93727CF80CA85D
+```
+
 ### From source
 
 Requires .NET SDK 8+ and a legitimate copy of the game.
