@@ -155,6 +155,12 @@ namespace TerraformToolTiers
         private static VisualElement _list;
         private static bool _open;
 
+        public static void Close()
+        {
+            _open = false;
+            Rebuild();
+        }
+
         public static void EnsureUi()
         {
             try
@@ -174,7 +180,7 @@ namespace TerraformToolTiers
                     panel.style.left = 12;
                     panel.style.top = 12;
 
-                    var toggle = new Button(() => { _open = !_open; Rebuild(); }) { text = IsRu ? "\u0427\u0435\u0440\u0442\u0435\u0436\u0438" : "Blueprints" };
+                    var toggle = new Button(() => { _open = !_open; if (_open) ResourcePanel.Close(); Rebuild(); }) { text = IsRu ? "\u0427\u0435\u0440\u0442\u0435\u0436\u0438" : "Blueprints" };
                     toggle.style.fontSize = 15;
                     toggle.style.paddingLeft = 12;
                     toggle.style.paddingRight = 12;

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -69,6 +69,8 @@ namespace TerraformToolTiers
             QoLSettings.Tick();
             ClipboardKeeper.Tick();
             CodexTheme.Tick();
+            ResourcePanel.Tick();
+            BrushResize.Tick();
 
             if (!_injected)
             {

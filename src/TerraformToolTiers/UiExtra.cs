@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -32,6 +32,7 @@ namespace TerraformToolTiers
         private static FieldInfo _bodyField;
         private static FieldInfo _tabField;
         private static string _customPath;
+        private static int _cycle = -1;
 
         private static bool IsRu
         {
@@ -58,10 +59,17 @@ namespace TerraformToolTiers
         }
 
         private static float _forceCursorUntil = 180f;
+        private static float _nextForce;
 
         public static void Tick()
         {
-            if (Time.unscaledTime < _forceCursorUntil) _appliedSize = -1f;
+            // Re-apply the cursor while the game boots, but at most twice a second:
+            // doing it every frame flooded TerraformTiers.log with thousands of lines.
+            if (Time.unscaledTime < _forceCursorUntil && Time.unscaledTime >= _nextForce)
+            {
+                _nextForce = Time.unscaledTime + 0.5f;
+                _appliedSize = -1f;
+            }
             EnsureInit();
             ApplyCursor();
             EnsureSettingsRows();
@@ -326,10 +334,27 @@ namespace TerraformToolTiers
             var placeholder = row.Q<Button>();
             if (placeholder != null) placeholder.style.display = DisplayStyle.None;
 
-            var pick = new Button(() => PickImage()) { text = IsRu ? "\u0412\u044b\u0431\u0440\u0430\u0442\u044c..." : "Choose..." };
-            pick.style.minWidth = 110;
+            var files = ImageFiles();
+            var names = new List<string>();
+            foreach (var f in files) names.Add(System.IO.Path.GetFileName(f));
+            if (names.Count == 0) names.Add(IsRu ? "\u043d\u0435\u0442 \u043a\u0430\u0440\u0442\u0438\u043d\u043e\u043a" : "no images");
+
+            var pick = new DropdownField(names, 0);
+            pick.style.minWidth = 150;
             pick.style.height = 26;
+            pick.RegisterValueChangedCallback(evt =>
+            {
+                int idx = names.IndexOf(evt.newValue);
+                var current = ImageFiles();
+                if (idx >= 0 && idx < current.Length) UseImage(current[idx]);
+            });
             row.Add(pick);
+
+            var folder = new Button(() => OpenImagesFolder()) { text = IsRu ? "\u041f\u0430\u043f\u043a\u0430" : "Folder" };
+            folder.style.minWidth = 80;
+            folder.style.height = 26;
+            folder.style.marginLeft = 6;
+            row.Add(folder);
 
             var reset = new Button(() =>
             {
@@ -345,12 +370,37 @@ namespace TerraformToolTiers
             return row;
         }
 
-        private static void PickImage()
+        public static string ImagesDir
+        {
+            get
+            {
+                var d = System.IO.Path.Combine(Application.persistentDataPath, "cursor_images");
+                if (!System.IO.Directory.Exists(d)) System.IO.Directory.CreateDirectory(d);
+                return d;
+            }
+        }
+
+        private static string[] ImageFiles()
         {
             try
             {
-                string path = OpenImageDialog();
-                if (string.IsNullOrEmpty(path)) return;
+                var files = System.IO.Directory.GetFiles(ImagesDir);
+                var list = new System.Collections.Generic.List<string>();
+                foreach (var f in files)
+                {
+                    var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
+                    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp") list.Add(f);
+                }
+                return list.ToArray();
+            }
+            catch { return new string[0]; }
+        }
+
+        public static void UseImage(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
                 var bytes = System.IO.File.ReadAllBytes(path);
                 var check = LoadTexture(bytes);
                 if (check == null)
@@ -368,58 +418,36 @@ namespace TerraformToolTiers
             catch (Exception e) { Bootstrap.FileLog("cursor image error: " + e.Message); }
         }
 
-        // ---------------- native open-file dialog ----------------
-
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct OpenFileName
+        public static void OpenImagesFolder()
         {
-            public int lStructSize;
-            public IntPtr hwndOwner;
-            public IntPtr hInstance;
-            public string lpstrFilter;
-            public string lpstrCustomFilter;
-            public int nMaxCustFilter;
-            public int nFilterIndex;
-            public string lpstrFile;
-            public int nMaxFile;
-            public string lpstrFileTitle;
-            public int nMaxFileTitle;
-            public string lpstrInitialDir;
-            public string lpstrTitle;
-            public int Flags;
-            public short nFileOffset;
-            public short nFileExtension;
-            public string lpstrDefExt;
-            public IntPtr lCustData;
-            public IntPtr lpfnHook;
-            public IntPtr lpTemplateName;
-            public IntPtr pvReserved;
-            public int dwReserved;
-            public int FlagsEx;
+            try
+            {
+                var dir = ImagesDir;
+                System.IO.Directory.CreateDirectory(dir);
+                // Unity's persistentDataPath uses forward slashes; explorer.exe does not
+                // understand them and silently falls back to the Documents folder.
+                string win = dir.Replace('/', '\\');
+                Bootstrap.FileLog("cursor folder: " + win);
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "explorer.exe",
+                        Arguments = "\"" + win + "\"",
+                        UseShellExecute = true
+                    });
+                }
+                catch
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = win,
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch (Exception e) { Bootstrap.FileLog("cursor folder error: " + e.Message); }
         }
 
-        [DllImport("comdlg32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-        private static extern bool GetOpenFileName(ref OpenFileName ofn);
-
-        private const int OFN_FILEMUSTEXIST = 0x00001000;
-        private const int OFN_PATHMUSTEXIST = 0x00000800;
-        private const int OFN_NOCHANGEDIR = 0x00000008;
-        private const int OFN_EXPLORER = 0x00080000;
-
-        private static string OpenImageDialog()
-        {
-            var ofn = new OpenFileName();
-            ofn.lStructSize = Marshal.SizeOf(typeof(OpenFileName));
-            ofn.lpstrFilter = "Images\0*.png;*.jpg;*.jpeg;*.bmp\0All files\0*.*\0\0";
-            ofn.lpstrFile = new string('\0', 1024);
-            ofn.nMaxFile = ofn.lpstrFile.Length;
-            ofn.lpstrTitle = IsRu ? "\u0412\u044b\u0431\u0435\u0440\u0438 \u043a\u0430\u0440\u0442\u0438\u043d\u043a\u0443 \u0434\u043b\u044f \u043a\u0443\u0440\u0441\u043e\u0440\u0430" : "Choose cursor image";
-            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
-            ofn.nFilterIndex = 1;
-
-            if (!GetOpenFileName(ref ofn)) return null;
-            int end = ofn.lpstrFile.IndexOf('\0');
-            return end > 0 ? ofn.lpstrFile.Substring(0, end) : null;
-        }
     }
 }

@@ -24,7 +24,11 @@ public static class PatchCore
         foreach (var f in new[] { data, tools, world })
             if (!File.Exists(f)) throw new FileNotFoundException("Missing game file: " + f);
 
+        string ui0 = Path.Combine(managedDir, "Biofactory.UI.dll");
+        string core0 = Path.Combine(managedDir, "Biofactory.Core.dll");
         Backup(data); Backup(tools); Backup(world);
+        if (File.Exists(ui0)) Backup(ui0);
+        if (File.Exists(core0)) Backup(core0);
 
         log.Add("Data.dll : " + PatchData(data));
         log.Add("Tools.dll: " + PatchTools(tools));
