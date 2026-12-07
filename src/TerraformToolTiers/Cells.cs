@@ -28,16 +28,17 @@ namespace TerraformToolTiers
 
         private static (string block, string guid, string ruName, string enName, string ruDesc, string enDesc)[] BuildSpecs()
         {
-            var list = new (string, string, string, string, string, string)[8];
-            for (int i = 1; i <= 8; i++)
+            // Patch 1 is the default floor ("Dirt Tile"), so the menu only needs 2..8.
+            var list = new (string, string, string, string, string, string)[7];
+            for (int n = 2; n <= 8; n++)
             {
-                list[i - 1] = (
-                    "BiomePatch" + i,
-                    "b7f3e0d2-1c11-4a51-9c40-8a0f1e0a02" + i.ToString("X2"),
-                    "\u041a\u043b\u0435\u0442\u043a\u0430 \u0431\u0438\u043e\u043c\u0430 " + i,
-                    "Biome Tile " + i,
-                    "\u0426\u0432\u0435\u0442\u043d\u0430\u044f \u043a\u043b\u0435\u0442\u043a\u0430 \u043f\u043e\u043b\u0430 (\u043f\u0430\u0442\u0447 \u0431\u0438\u043e\u043c\u0430 " + i + ").",
-                    "Coloured floor cell (biome patch " + i + ").");
+                list[n - 2] = (
+                    "BiomePatch" + n,
+                    "b7f3e0d2-1c11-4a51-9c40-8a0f1e0a02" + n.ToString("X2"),
+                    "\u041a\u043b\u0435\u0442\u043a\u0430 \u0431\u0438\u043e\u043c\u0430 " + n,
+                    "Biome Tile " + n,
+                    "\u0426\u0432\u0435\u0442\u043d\u0430\u044f \u043a\u043b\u0435\u0442\u043a\u0430 \u043f\u043e\u043b\u0430 (\u043f\u0430\u0442\u0447 \u0431\u0438\u043e\u043c\u0430 " + n + ").",
+                    "Coloured floor cell (biome patch " + n + ").");
             }
             return list;
         }
@@ -45,9 +46,24 @@ namespace TerraformToolTiers
         private static readonly HashSet<TerrainBlock> ExtraBlocks = new HashSet<TerrainBlock>();
         private static FieldInfo _placesBackgroundField;
 
+        /// <summary>Recipe the cell group is attached to ("Dirt Tile").</summary>
+        public static Recipe CellGroupAnchor;
+
+        /// <summary>Last biome-cell recipe: sandbox entries are listed after these.</summary>
+        public static Recipe LastCellRecipe;
+
+        /// <summary>Vanilla "Flesh Tile" recipe, moved in front of the cell group.</summary>
+        public static Recipe FleshTileRecipe;
+
         public static bool IsExtraCell(TerrainBlock block)
         {
             return block != null && ExtraBlocks.Contains(block);
+        }
+
+        /// <summary>Force the background layer for a block (used by sandbox items too).</summary>
+        public static void RegisterBackground(TerrainBlock block)
+        {
+            if (block != null) ExtraBlocks.Add(block);
         }
 
         /// <summary>
@@ -87,6 +103,17 @@ namespace TerraformToolTiers
                                                               && i.terrainBlock.IsBackground && i.craftingRecipe != null);
                 if (template == null) { log("cells: no cell template"); return; }
 
+                // "Flesh Tile" is a vanilla recipe and ends up at the very bottom of the
+                // list; the host moves it right before the cell group.
+                CellGroupAnchor = template.craftingRecipe;
+                FleshTileRecipe = reg.items
+                    .Where(i => i != null && i.craftingRecipe != null && i.terrainBlock != null
+                                && i.terrainBlock.name == "Flesh Tile Background")
+                    .Select(i => i.craftingRecipe)
+                    .FirstOrDefault();
+
+                Recipe prevAnchor = template.craftingRecipe;
+                LastCellRecipe = prevAnchor;
                 foreach (var spec in Extra)
                 {
                     try
@@ -111,6 +138,8 @@ namespace TerraformToolTiers
                         SetPrivate(item, "id", newId);
                         item.terrainBlock = block;
                         item.brushSize = 1;
+                        var icon = SandboxMenu.BlockIcon(block);
+                        if (icon != null) item.ItemTexture = icon;
                         item.itemCategory = template.itemCategory;
                         item.itemSubCategory = template.itemSubCategory;
                         item.modulePrefabs = new GameObject[0];
@@ -145,7 +174,9 @@ namespace TerraformToolTiers
 
                             int at = reg.recipes.IndexOf(template.craftingRecipe);
                             if (at >= 0) reg.recipes.Insert(at + 1, recipe); else reg.recipes.Add(recipe);
-                            setAnchor(recipe, template.craftingRecipe);
+                            setAnchor(recipe, prevAnchor);
+                            prevAnchor = recipe;
+                            LastCellRecipe = recipe;
                             log("cells: recipe '" + recipe.name + "' cost " +
                                 string.Join(", ", inputs.Select(x => x.item.name + " x" + x.amount)));
                         }

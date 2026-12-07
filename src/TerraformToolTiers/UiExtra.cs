@@ -58,16 +58,21 @@ namespace TerraformToolTiers
             }
         }
 
-        private static float _forceCursorUntil = 180f;
-        private static float _nextForce;
+        // The cursor has to be re-applied while the game boots (DPI/scale settle), but
+        // only a handful of times: 5 checks during the first 5 seconds of the session.
+        private const float ForceWindow = 5f;
+        private const float ForceInterval = 1f;
+        private static int _forceLeft = 5;
+        private static float _nextForce = ForceInterval;
 
         public static void Tick()
         {
-            // Re-apply the cursor while the game boots, but at most twice a second:
-            // doing it every frame flooded TerraformTiers.log with thousands of lines.
-            if (Time.unscaledTime < _forceCursorUntil && Time.unscaledTime >= _nextForce)
+            if (_forceLeft > 0
+                && Time.unscaledTime < ForceWindow
+                && Time.unscaledTime >= _nextForce)
             {
-                _nextForce = Time.unscaledTime + 0.5f;
+                _nextForce = Time.unscaledTime + ForceInterval;
+                _forceLeft--;
                 _appliedSize = -1f;
             }
             EnsureInit();
@@ -237,11 +242,6 @@ namespace TerraformToolTiers
                         CodexTheme.ThemeKey,
                         IsRu ? "\u0422\u0435\u043c\u0430 \u043a\u043e\u0434\u0435\u043a\u0441\u0430" : "Codex theme",
                         IsRu ? new[] { "\u0410\u0432\u0442\u043e", "\u0422\u0451\u043c\u043d\u0430\u044f", "\u0421\u0432\u0435\u0442\u043b\u0430\u044f" } : new[] { "Auto", "Dark", "Light" },
-                        0));
-                    container.Add(SettingsRowBuilder.CreateToggle(
-                        CodexHidden.Key,
-                        IsRu ? "\u0421\u043a\u0440\u044b\u0442\u044b\u0435 \u0440\u0435\u0446\u0435\u043f\u0442\u044b \u0432 \u043a\u043e\u0434\u0435\u043a\u0441\u0435" : "Hidden codex recipes",
-                        IsRu ? new[] { "\u041d\u0435\u0442", "\u0414\u0430" } : new[] { "Off", "On" },
                         0));
                     Bootstrap.FileLog("settings: cursor rows added (" + (IsRu ? "ru" : "en") + ")");
                 }

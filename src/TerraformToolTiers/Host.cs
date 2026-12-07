@@ -31,6 +31,8 @@ namespace TerraformToolTiers
             try
             {
                 LogPath = System.IO.Path.Combine(Application.persistentDataPath, "TerraformTiers.log");
+                // the codex always follows the real unlock rules: no "show everything" switch
+                try { SettingsValues.SetInt(CodexHidden.Key, 0); } catch { }
                 if (Host.Instance != null) return;
                 var go = new GameObject("TerraformTiersHost");
                 UnityEngine.Object.DontDestroyOnLoad(go);
@@ -45,7 +47,7 @@ namespace TerraformToolTiers
     {
         public static Host Instance;
         private bool _injected;
-        private bool _blobDone;
+        private static bool _blobDone;
         private float _nextUiRefresh;
 
         internal static void Log(string msg)
@@ -63,6 +65,11 @@ namespace TerraformToolTiers
 
         private void Awake() { Instance = this; }
 
+        private void LateUpdate()
+        {
+            BrushResize.LateTick();
+        }
+
         private void Update()
         {
             PatchCamera();
@@ -71,8 +78,13 @@ namespace TerraformToolTiers
             ClipboardKeeper.Tick();
             CodexTheme.Tick();
             ResourcePanel.Tick();
+            BrushResize.TickZoom();
             BrushResize.Tick();
             WorldSizeExtra.Tick();
+            MenuFilter.Tick();
+            Sandbox.Tick();
+            SandboxState.Tick();
+            SandboxUnlock.Tick();
 
             if (!_injected)
             {
@@ -101,9 +113,56 @@ namespace TerraformToolTiers
             if (Time.time >= _nextUiRefresh)
             {
                 _nextUiRefresh = Time.time + 2f;
+                TrySandboxMenu();
                 EnsureMenuRecipes();
             if (Time.time < 300f) RefreshUi();
             }
+        }
+
+        private static bool _sandboxInjected;
+        private static string _sandboxWorld;
+        private static object _lastRegistry;
+
+        private static float _nextSandboxDiag;
+
+        /// <summary>Sandbox items need the save name, which is only known once the world is loaded.</summary>
+        private static void TrySandboxMenu()
+        {
+            try
+            {
+                bool regOk = Services.TryGet<DataRegistryManager>(out var mgr) && mgr != null && mgr.dataRegistry != null;
+                if (Time.unscaledTime >= _nextSandboxDiag)
+                {
+                    _nextSandboxDiag = Time.unscaledTime + 5f;
+                    Log("sandbox diag: registry=" + regOk + " save='" + SandboxState.SaveName + "' enabled=" + SandboxState.Enabled + " injected=" + _sandboxInjected);
+                }
+                if (!regOk) return;
+
+                // another world means another registry and another sandbox decision
+                string world = SandboxState.SaveName;
+                if (world != _sandboxWorld || !ReferenceEquals(mgr.dataRegistry, _lastRegistry))
+                {
+                    _sandboxWorld = world;
+                    _lastRegistry = mgr.dataRegistry;
+                    _sandboxInjected = false;
+                    SandboxUnlock.Reset();
+                    Log("sandbox: new world instance '" + world + "', re-checking");
+                }
+
+                if (_sandboxInjected) return;
+                if (!SandboxState.Enabled) return;
+
+                SandboxMenu.Inject(mgr, Log, (recipe, anchor) =>
+                {
+                    ModRecipes.Add(recipe);
+                    if (anchor != null) Anchors[recipe] = anchor;
+                });
+                _sandboxInjected = true;
+                _menuRecipesDone = false;   // re-run the menu injection with the new entries
+                _blobDone = false;          // the blob was built before these items existed
+                Log("sandbox: menu injection done");
+            }
+            catch (Exception e) { Log("sandbox menu error: " + e.Message); _sandboxInjected = true; }
         }
 
         private static bool _menuRecipesDone;
@@ -133,6 +192,7 @@ namespace TerraformToolTiers
                             cmr.availableRecipes.Insert(at++, r);
                         any = true;
                     }
+                    ReorderCells(cmr);
                 }
                 if (any)
                 {
@@ -142,6 +202,34 @@ namespace TerraformToolTiers
                 }
             }
             catch (Exception e) { Log("menu error: " + e.Message); }
+        }
+
+        internal static bool IsModRecipe(Recipe recipe)
+        {
+            return recipe != null && ModRecipes.Contains(recipe);
+        }
+
+        private static void ReorderCells(CraftingModuleRecipes cmr)
+        {
+            try
+            {
+                var flesh = Cells.FleshTileRecipe;
+                var anchor = Cells.CellGroupAnchor;
+                if (flesh == null || anchor == null || flesh == anchor) return;
+                int from = cmr.availableRecipes.IndexOf(flesh);
+                int to = cmr.availableRecipes.IndexOf(anchor);
+                if (from < 0 || to < 0) return;
+
+                // Right after the bone block: "... Block of bone | Cell of flesh | Cell of dirt | biome cells"
+                int target = Mathf.Clamp(to, 0, cmr.availableRecipes.Count);
+                if (from < target) target--;
+                if (from == target) return;
+
+                cmr.availableRecipes.RemoveAt(from);
+                cmr.availableRecipes.Insert(target, flesh);
+                Log("menu: flesh tile moved in front of the cells");
+            }
+            catch (Exception e) { Log("menu reorder error: " + e.Message); }
         }
 
         private static void RefreshUi()

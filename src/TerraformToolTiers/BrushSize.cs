@@ -148,6 +148,57 @@ namespace TerraformToolTiers
             }
         }
 
+        private static float _frozenZoom = -1f;
+        private static UnityEngine.Camera _frozenCamera;
+
+        /// <summary>Ctrl + wheel must resize the tool, never zoom the camera.</summary>
+        public static void TickZoom()
+        {
+            try
+            {
+                var kb = Keyboard.current;
+                bool ctrl = kb != null && kb.ctrlKey.isPressed;
+                KeepZoom(ctrl);
+
+                if (!ctrl)
+                {
+                    if (_frozenZoom >= 0f) ReleaseZoom();
+                    _frozenZoom = -1f;
+                    return;
+                }
+                if (_frozenZoom >= 0f) return;
+
+                if (_camera == null) _camera = UnityEngine.Object.FindObjectOfType<CameraController>();
+                _frozenCamera = _camera != null ? _camera.GetComponent<UnityEngine.Camera>() : null;
+                if (_frozenCamera != null) _frozenZoom = _frozenCamera.orthographicSize;
+            }
+            catch { }
+        }
+
+        /// <summary>Runs after the camera update: keeps the zoom frozen while Ctrl is held.</summary>
+        public static void LateTick()
+        {
+            if (_frozenZoom < 0f || _frozenCamera == null) return;
+            try
+            {
+                if (!Mathf.Approximately(_frozenCamera.orthographicSize, _frozenZoom))
+                    _frozenCamera.orthographicSize = _frozenZoom;
+            }
+            catch { }
+        }
+
+        /// <summary>Keep the camera's own target in sync so it does not jump when Ctrl is released.</summary>
+        private static void ReleaseZoom()
+        {
+            try
+            {
+                if (_camera == null || _frozenCamera == null) return;
+                var field = typeof(CameraController).GetField("_targetSize", BindingFlags.Instance | BindingFlags.NonPublic);
+                if (field != null) field.SetValue(_camera, _frozenCamera.orthographicSize);
+            }
+            catch { }
+        }
+
         private static void KeepZoom(bool suppress)
         {
             if (_camera == null)
