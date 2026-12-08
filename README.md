@@ -1,4 +1,4 @@
-# Biofactory QoL
+﻿# Biofactory QoL
 
 Quality of life mods for **Biofactory Playtest** (Unity 6, Mono). Client-side only:
 the game assemblies are patched locally, nothing is replaced with custom builds.
@@ -84,3 +84,11 @@ dotnet build -c Release -p:GameDir="<path>\Biofactory Playtest\Biofactory_Data\M
 ```
 
 The script installer is built from `src/ScriptInstaller/PatchCore` (net472 + Mono.Cecil).
+
+## Changelog
+
+| Version | What changed |
+|---|---|
+| **1.0 – 1.1** | First public releases: terraforming brushes 6×6 / 12×12 / 25×25, diggable hard rock, 511×511 selection, free camera, inventory buttons, custom cursor, script installer |
+| **1.2** | Cursor settings (size 0.25×–4×, default cursor, cursor from image), **Blueprints** panel, clipboard with Ctrl+V, dark codex, hidden recipes in the codex, UI/Core assembly patches |
+| **1.3** | Ctrl+wheel area 1×1…8×8 with frozen camera zoom, biome floor cells 2…8, world presets Huge / Super Huge / Hyper, sandbox mode, **Resources** panel, cursor Folder button fix, log no longer floods |
